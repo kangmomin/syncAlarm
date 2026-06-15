@@ -17,6 +17,7 @@ type Deps struct {
 	Pool   *pgxpool.Pool
 	JWT    *auth.JWTManager
 	Auth   *service.AuthService
+	Device *service.DeviceService
 	Logger *slog.Logger
 }
 
@@ -42,9 +43,14 @@ func NewRouter(d Deps) http.Handler {
 		ah := &authHandler{svc: d.Auth}
 		r.Post("/auth/google", ah.googleLogin)
 
-		// 보호 라우트(JWT 필요) — 4단계 devices, 5단계 alarms, 6단계 ws가 여기에 추가된다.
+		// 보호 라우트(JWT 필요) — 5단계 alarms, 6단계 ws가 여기에 추가된다.
 		r.Group(func(r chi.Router) {
 			r.Use(d.JWT.Middleware)
+
+			dh := &deviceHandler{svc: d.Device}
+			r.Get("/devices", dh.list)
+			r.Patch("/devices/{id}", dh.update)
+			r.Delete("/devices/{id}", dh.delete)
 		})
 	})
 

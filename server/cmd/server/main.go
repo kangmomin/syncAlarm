@@ -52,15 +52,18 @@ func main() {
 
 	jwtMgr := auth.NewJWTManager(cfg.JWTSecret, cfg.JWTTTLSec)
 	var authSvc *service.AuthService
+	var deviceSvc *service.DeviceService
 	if pool != nil {
 		verifier := auth.NewGoogleVerifier(cfg.GoogleClientIDs)
 		authSvc = service.NewAuthService(pool, verifier, jwtMgr)
+		deviceSvc = service.NewDeviceService(pool)
 	}
 
 	handler := httpapi.NewRouter(httpapi.Deps{
 		Pool:   pool,
 		JWT:    jwtMgr,
 		Auth:   authSvc,
+		Device: deviceSvc,
 		Logger: logger,
 	})
 
