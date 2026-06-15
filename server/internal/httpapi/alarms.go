@@ -50,7 +50,7 @@ func (h *alarmHandler) create(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	a, err := h.svc.Create(r.Context(), claims.UserID, req.toInput())
+	a, err := h.svc.Create(r.Context(), claims.UserID, claims.DeviceID, req.toInput())
 	if err != nil {
 		writeServiceError(w, err)
 		return
@@ -110,7 +110,7 @@ func (h *alarmHandler) update(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "updatedAt must be RFC3339")
 		return
 	}
-	a, err := h.svc.Update(r.Context(), claims.UserID, chi.URLParam(r, "id"), req.toInput(), expected)
+	a, err := h.svc.Update(r.Context(), claims.UserID, claims.DeviceID, chi.URLParam(r, "id"), req.toInput(), expected)
 	if errors.Is(err, service.ErrConflict) {
 		// LWW 충돌: 서버 최신본을 409로 돌려줘 클라가 채택하게 한다.
 		writeJSON(w, http.StatusConflict, alarmToDTO(a))
@@ -125,7 +125,7 @@ func (h *alarmHandler) update(w http.ResponseWriter, r *http.Request) {
 
 func (h *alarmHandler) delete(w http.ResponseWriter, r *http.Request) {
 	claims, _ := auth.ClaimsFrom(r.Context())
-	if err := h.svc.Delete(r.Context(), claims.UserID, chi.URLParam(r, "id")); err != nil {
+	if err := h.svc.Delete(r.Context(), claims.UserID, claims.DeviceID, chi.URLParam(r, "id")); err != nil {
 		writeServiceError(w, err)
 		return
 	}

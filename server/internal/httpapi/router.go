@@ -10,6 +10,7 @@ import (
 
 	"syncalarm/internal/auth"
 	"syncalarm/internal/service"
+	"syncalarm/internal/ws"
 )
 
 // Deps는 라우터가 핸들러를 구성하는 데 필요한 의존성이다.
@@ -19,6 +20,8 @@ type Deps struct {
 	Auth   *service.AuthService
 	Device *service.DeviceService
 	Alarm  *service.AlarmService
+	Hub    *ws.Hub
+	Event  *service.EventService
 	Logger *slog.Logger
 }
 
@@ -52,7 +55,11 @@ func NewRouter(d Deps) http.Handler {
 		ah := &authHandler{svc: d.Auth}
 		r.Post("/auth/google", ah.googleLogin)
 
-		// 보호 라우트(JWT + 기기 페어링 검증) — 5단계 alarms, 6단계 ws가 여기에 추가된다.
+		// WebSocket은 자체 인증(헤더 또는 ?token=)을 하므로 JWT 미들웨어 밖에 둔다.
+		wh := &wsHandler{jwt: d.JWT, devices: d.Device, hub: d.Hub, handler: d.Event}
+		r.Get("/ws", wh.serve)
+
+		// 보호 라우트(JWT + 기기 페어링 검증)
 		am := &authMiddleware{jwt: d.JWT, devices: d.Device}
 		r.Group(func(r chi.Router) {
 			r.Use(am.handler)
@@ -68,6 +75,10 @@ func NewRouter(d Deps) http.Handler {
 			r.Get("/alarms/{id}", alh.get)
 			r.Put("/alarms/{id}", alh.update)
 			r.Delete("/alarms/{id}", alh.delete)
+
+			eh := &eventHandler{svc: d.Event}
+			r.Post("/alarms/{id}/dismiss", eh.dismiss)
+			r.Get("/alarms/{id}/state", eh.state)
 		})
 	})
 

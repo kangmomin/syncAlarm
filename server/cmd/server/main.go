@@ -17,6 +17,7 @@ import (
 	"syncalarm/internal/db"
 	"syncalarm/internal/httpapi"
 	"syncalarm/internal/service"
+	"syncalarm/internal/ws"
 )
 
 func main() {
@@ -61,14 +62,26 @@ func main() {
 	}
 
 	jwtMgr := auth.NewJWTManager(cfg.JWTSecret, cfg.JWTTTLSec)
+
+	// WebSocket 허브를 시작한다. ctx 취소(SIGTERM) 시 모든 연결을 닫는다.
+	hub := ws.NewHub()
+	go hub.Run(ctx)
+
 	var authSvc *service.AuthService
 	var deviceSvc *service.DeviceService
 	var alarmSvc *service.AlarmService
+	var eventSvc *service.EventService
 	if pool != nil {
 		verifier := auth.NewGoogleVerifier(cfg.GoogleClientIDs)
 		authSvc = service.NewAuthService(pool, verifier, jwtMgr)
 		deviceSvc = service.NewDeviceService(pool)
-		alarmSvc = service.NewAlarmService(pool)
+		alarmSvc = service.NewAlarmService(pool, hub)
+		eventSvc = service.NewEventService(pool, hub)
+		// 연결/해제에 따라 devices.online 갱신(허브 고루틴을 막지 않게 비동기).
+		hub.SetCallbacks(
+			func(_, deviceID string) { go deviceSvc.SetOnline(context.Background(), deviceID, true) },
+			func(_, deviceID string) { go deviceSvc.SetOnline(context.Background(), deviceID, false) },
+		)
 	}
 
 	handler := httpapi.NewRouter(httpapi.Deps{
@@ -77,6 +90,8 @@ func main() {
 		Auth:   authSvc,
 		Device: deviceSvc,
 		Alarm:  alarmSvc,
+		Hub:    hub,
+		Event:  eventSvc,
 		Logger: logger,
 	})
 
