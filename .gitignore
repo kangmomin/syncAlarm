@@ -1,0 +1,20 @@
+# Go build output
+server/server
+server/server.exe
+*.test
+*.out
+
+# Env / secrets (never commit)
+.env
+*.env
+!*.env.example
+
+# Service account keys
+*serviceAccount*.json
+fcm-*.json
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
