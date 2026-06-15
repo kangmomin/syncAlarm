@@ -20,9 +20,10 @@ type Config struct {
 	Port            string // Railway가 PORT를 주입한다(수동 설정 금지)
 	LogLevel        slog.Level
 	DatabaseURL     string   // 비어 있으면 DB 없이 기동(/readyz 503)
-	JWTSecret       string   // 자체 JWT 서명 키
-	JWTTTLSec       int      // JWT 만료(초)
-	GoogleClientIDs []string // 허용 OAuth client_id(콤마 구분)
+	JWTSecret          string   // 자체 JWT 서명 키
+	JWTTTLSec          int      // JWT 만료(초)
+	GoogleClientIDs    []string // 허용 OAuth client_id(콤마 구분)
+	FCMCredentialsJSON string   // FCM 서비스 계정 JSON(비어 있으면 noop)
 }
 
 func Load() *Config {
@@ -33,7 +34,8 @@ func Load() *Config {
 		DatabaseURL:     getenv("DATABASE_URL", ""),
 		JWTSecret:       getenv("JWT_SECRET", devJWTSecret),
 		JWTTTLSec:       getenvInt("JWT_TTL_SEC", 3600),
-		GoogleClientIDs: splitCSV(getenv("GOOGLE_CLIENT_IDS", "")),
+		GoogleClientIDs:    splitCSV(getenv("GOOGLE_CLIENT_IDS", "")),
+		FCMCredentialsJSON: getenv("FCM_CREDENTIALS_JSON", ""),
 	}
 }
 

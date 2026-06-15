@@ -14,18 +14,20 @@ import (
 
 	"syncalarm/internal/db"
 	"syncalarm/internal/db/sqlc"
+	"syncalarm/internal/push"
 	"syncalarm/internal/ws"
 )
 
 // EventService는 해제/스누즈 이벤트를 멱등 기록하고 같은 계정의 다른 기기로 fan-out한다.
 // WebSocket 메시지 핸들러이자 REST 백업(dismiss/state)의 유스케이스이다.
 type EventService struct {
-	q   *sqlc.Queries
-	hub *ws.Hub
+	q    *sqlc.Queries
+	hub  *ws.Hub
+	push push.Sender
 }
 
-func NewEventService(pool *pgxpool.Pool, hub *ws.Hub) *EventService {
-	return &EventService{q: sqlc.New(pool), hub: hub}
+func NewEventService(pool *pgxpool.Pool, hub *ws.Hub, sender push.Sender) *EventService {
+	return &EventService{q: sqlc.New(pool), hub: hub, push: sender}
 }
 
 // --- WebSocket MessageHandler ---
@@ -92,11 +94,41 @@ func (s *EventService) Dismiss(ctx context.Context, userID, deviceID, alarmIDStr
 	})
 
 	// 최초 해제만 전파한다(중복 해제는 fan-out하지 않음).
-	if !already && s.hub != nil {
-		s.hub.Broadcast(userID, deviceID, dismissEnv(alarmIDStr, firedAtStr, deviceID))
-		// TODO(7단계): 오프라인 android 대상 FCM 전송
+	if !already {
+		if s.hub != nil {
+			s.hub.Broadcast(userID, deviceID, dismissEnv(alarmIDStr, firedAtStr, deviceID))
+		}
+		// WS 미연결(앱 종료) android 기기는 FCM으로 깨운다.
+		s.notifyOfflineAndroid(ctx, userID, deviceID, alarmIDStr, firedAtStr)
 	}
 	return nil
+}
+
+// notifyOfflineAndroid는 online=false인 android 기기에 FCM 푸시를 보낸다(발신 기기 제외).
+func (s *EventService) notifyOfflineAndroid(ctx context.Context, userID, exceptDeviceID, alarmID, firedAt string) {
+	if s.push == nil {
+		return
+	}
+	uid, err := db.ParseUUID(userID)
+	if err != nil {
+		return
+	}
+	devices, err := s.q.ListDevicesByUser(ctx, uid)
+	if err != nil {
+		slog.Warn("notify: list devices", "err", err)
+		return
+	}
+	for _, d := range devices {
+		if d.Type != "android" || d.Online || d.FcmToken == nil || *d.FcmToken == "" {
+			continue
+		}
+		if db.UUIDString(d.ID) == exceptDeviceID {
+			continue
+		}
+		if err := s.push.SendDismiss(ctx, *d.FcmToken, alarmID, firedAt); err != nil {
+			slog.Warn("fcm send failed", "device", db.UUIDString(d.ID), "err", err)
+		}
+	}
 }
 
 // Snooze는 스누즈를 기록하고 다른 기기로 fan-out한다(스누즈는 회차당 여러 번 가능).

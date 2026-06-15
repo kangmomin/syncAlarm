@@ -16,6 +16,7 @@ import (
 	"syncalarm/internal/config"
 	"syncalarm/internal/db"
 	"syncalarm/internal/httpapi"
+	"syncalarm/internal/push"
 	"syncalarm/internal/service"
 	"syncalarm/internal/ws"
 )
@@ -76,7 +77,21 @@ func main() {
 		authSvc = service.NewAuthService(pool, verifier, jwtMgr)
 		deviceSvc = service.NewDeviceService(pool)
 		alarmSvc = service.NewAlarmService(pool, hub)
-		eventSvc = service.NewEventService(pool, hub)
+
+		var sender push.Sender = push.NoopSender{}
+		if cfg.FCMCredentialsJSON != "" {
+			fcm, ferr := push.NewFCMSender(ctx, cfg.FCMCredentialsJSON)
+			if ferr != nil {
+				slog.Error("fcm init failed", "err", ferr)
+				os.Exit(1)
+			}
+			sender = fcm
+			slog.Info("FCM sender initialized")
+		} else {
+			slog.Warn("FCM_CREDENTIALS_JSON not set; using noop push sender")
+		}
+		eventSvc = service.NewEventService(pool, hub, sender)
+
 		// 연결/해제에 따라 devices.online 갱신(허브 고루틴을 막지 않게 비동기).
 		hub.SetCallbacks(
 			func(_, deviceID string) { go deviceSvc.SetOnline(context.Background(), deviceID, true) },
