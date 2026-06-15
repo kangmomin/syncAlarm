@@ -9,16 +9,18 @@ import (
 )
 
 type Config struct {
-	Env      string // dev | prod
-	Port     string // Railway가 PORT를 주입한다(수동 설정 금지)
-	LogLevel slog.Level
+	Env         string // dev | prod
+	Port        string // Railway가 PORT를 주입한다(수동 설정 금지)
+	LogLevel    slog.Level
+	DatabaseURL string // 비어 있으면 DB 없이 기동(/readyz 503)
 }
 
 func Load() *Config {
 	return &Config{
-		Env:      getenv("ENV", "dev"),
-		Port:     getenv("PORT", "8080"),
-		LogLevel: parseLevel(getenv("LOG_LEVEL", "info")),
+		Env:         getenv("ENV", "dev"),
+		Port:        getenv("PORT", "8080"),
+		LogLevel:    parseLevel(getenv("LOG_LEVEL", "info")),
+		DatabaseURL: getenv("DATABASE_URL", ""),
 	}
 }
 
