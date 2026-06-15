@@ -18,6 +18,7 @@ type Deps struct {
 	JWT    *auth.JWTManager
 	Auth   *service.AuthService
 	Device *service.DeviceService
+	Alarm  *service.AlarmService
 	Logger *slog.Logger
 }
 
@@ -60,6 +61,13 @@ func NewRouter(d Deps) http.Handler {
 			r.Get("/devices", dh.list)
 			r.Patch("/devices/{id}", dh.update)
 			r.Delete("/devices/{id}", dh.delete)
+
+			alh := &alarmHandler{svc: d.Alarm}
+			r.Get("/alarms", alh.list)
+			r.Post("/alarms", alh.create)
+			r.Get("/alarms/{id}", alh.get)
+			r.Put("/alarms/{id}", alh.update)
+			r.Delete("/alarms/{id}", alh.delete)
 		})
 	})
 
