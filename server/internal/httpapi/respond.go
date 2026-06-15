@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 
@@ -27,6 +28,16 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
 	if err := dec.Decode(dst); err != nil {
+		// 빈 본문은 빈 객체로 허용한다(모든 필드 optional인 PATCH의 no-op).
+		if errors.Is(err, io.EOF) {
+			return true
+		}
+		// 본문 크기 초과는 의미상 413으로 응답한다.
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeError(w, http.StatusRequestEntityTooLarge, "request body too large")
+			return false
+		}
 		writeError(w, http.StatusBadRequest, "invalid json: "+err.Error())
 		return false
 	}

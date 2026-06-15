@@ -10,22 +10,9 @@ type ctxKey int
 
 const claimsKey ctxKey = iota
 
-// Middleware는 Authorization: Bearer <JWT>를 검증하고 Claims를 컨텍스트에 주입한다.
-func (m *JWTManager) Middleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		tok := BearerToken(r)
-		if tok == "" {
-			http.Error(w, "missing bearer token", http.StatusUnauthorized)
-			return
-		}
-		claims, err := m.Parse(tok)
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		ctx := context.WithValue(r.Context(), claimsKey, claims)
-		next.ServeHTTP(w, r.WithContext(ctx))
-	})
+// ContextWithClaims는 검증된 Claims를 컨텍스트에 주입한다(httpapi 인증 미들웨어용).
+func ContextWithClaims(ctx context.Context, c *Claims) context.Context {
+	return context.WithValue(ctx, claimsKey, c)
 }
 
 // ClaimsFrom은 컨텍스트에서 인증 클레임을 꺼낸다.

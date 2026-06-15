@@ -3,11 +3,17 @@
 package config
 
 import (
+	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"strconv"
 	"strings"
 )
+
+// devJWTSecret은 ENV=dev에서만 허용되는 기본 시크릿이다.
+// 비-dev 환경에서 이 값(또는 빈 값)으로 기동하면 Validate가 거부한다.
+const devJWTSecret = "dev-insecure-secret-change-me"
 
 type Config struct {
 	Env             string // dev | prod
@@ -25,10 +31,25 @@ func Load() *Config {
 		Port:            getenv("PORT", "8080"),
 		LogLevel:        parseLevel(getenv("LOG_LEVEL", "info")),
 		DatabaseURL:     getenv("DATABASE_URL", ""),
-		JWTSecret:       getenv("JWT_SECRET", "dev-insecure-secret-change-me"),
+		JWTSecret:       getenv("JWT_SECRET", devJWTSecret),
 		JWTTTLSec:       getenvInt("JWT_TTL_SEC", 3600),
 		GoogleClientIDs: splitCSV(getenv("GOOGLE_CLIENT_IDS", "")),
 	}
+}
+
+// Validate는 안전하지 않은 설정으로 기동하는 것을 막는다.
+// HS256 JWT는 대칭키라 기본 시크릿이 노출되면 임의 사용자 토큰 위조가 가능하므로,
+// 비-dev 환경에서는 강한 비기본 시크릿을 강제한다(인증 우회 방지).
+func (c *Config) Validate() error {
+	if c.Env != "dev" {
+		if c.JWTSecret == "" || c.JWTSecret == devJWTSecret {
+			return errors.New("JWT_SECRET must be set to a strong, non-default secret when ENV is not 'dev'")
+		}
+		if len(c.JWTSecret) < 32 {
+			return fmt.Errorf("JWT_SECRET must be at least 32 bytes (got %d)", len(c.JWTSecret))
+		}
+	}
+	return nil
 }
 
 // ListenAddr는 항상 0.0.0.0에 바인딩한다.

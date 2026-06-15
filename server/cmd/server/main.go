@@ -25,6 +25,11 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: cfg.LogLevel}))
 	slog.SetDefault(logger)
 
+	if err := cfg.Validate(); err != nil {
+		slog.Error("invalid configuration", "err", err)
+		os.Exit(1)
+	}
+
 	// Railway는 재배포 시 SIGTERM을 보낸다. 진행 중 요청을 정리한 뒤 종료하기 위해
 	// 시그널 컨텍스트로 graceful shutdown을 건다(이후 WebSocket 허브 종료도 여기에 연결).
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -34,7 +39,12 @@ func main() {
 	// /readyz도 503을 반환한다(헬스체크/로컬 기동 검증을 DB 없이도 가능하게).
 	var pool *pgxpool.Pool
 	if cfg.DatabaseURL != "" {
-		if err := db.RunMigrations(cfg.DatabaseURL); err != nil {
+		// 마이그레이션에 데드라인을 두어 DB가 느리거나 unreachable일 때
+		// 부팅이 무기한 블로킹되지 않고 SIGTERM/타임아웃에 응답하게 한다.
+		migrateCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+		err := db.RunMigrations(migrateCtx, cfg.DatabaseURL)
+		cancel()
+		if err != nil {
 			slog.Error("migration failed", "err", err)
 			os.Exit(1)
 		}
@@ -71,6 +81,11 @@ func main() {
 		Addr:              cfg.ListenAddr(),
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		// 주의: 6단계 WebSocket 추가 시 WriteTimeout이 장기 연결을 끊으므로
+		// WS 라우트는 별도 서버로 분리하거나 http.ResponseController로 데드라인을 재설정한다.
 	}
 
 	go func() {

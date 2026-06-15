@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"google.golang.org/api/idtoken"
 )
@@ -29,6 +30,11 @@ func (v *GoogleVerifier) Verify(ctx context.Context, idToken string) (*GoogleIde
 	if len(v.clientIDs) == 0 {
 		return nil, errors.New("no google client ids configured")
 	}
+	// idtoken.Validate는 JWKS를 가져오는 외부 HTTPS I/O를 할 수 있다.
+	// 요청 컨텍스트와 별개로 상한을 두어 핸들러 고루틴이 무기한 블로킹되지 않게 한다.
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
 	var lastErr error
 	for _, aud := range v.clientIDs {
 		payload, err := idtoken.Validate(ctx, idToken, aud)

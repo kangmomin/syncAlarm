@@ -28,6 +28,14 @@ func NewRouter(d Deps) http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(RequestLogger(d.Logger))
 
+	// 라우팅 에러도 API 전역과 동일한 JSON 형식으로 응답한다.
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusNotFound, "not found")
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+	})
+
 	r.Get("/healthz", Healthz)
 	r.Get("/readyz", Readyz(d.Pool))
 
@@ -43,9 +51,10 @@ func NewRouter(d Deps) http.Handler {
 		ah := &authHandler{svc: d.Auth}
 		r.Post("/auth/google", ah.googleLogin)
 
-		// 보호 라우트(JWT 필요) — 5단계 alarms, 6단계 ws가 여기에 추가된다.
+		// 보호 라우트(JWT + 기기 페어링 검증) — 5단계 alarms, 6단계 ws가 여기에 추가된다.
+		am := &authMiddleware{jwt: d.JWT, devices: d.Device}
 		r.Group(func(r chi.Router) {
-			r.Use(d.JWT.Middleware)
+			r.Use(am.handler)
 
 			dh := &deviceHandler{svc: d.Device}
 			r.Get("/devices", dh.list)

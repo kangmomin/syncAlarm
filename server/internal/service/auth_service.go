@@ -46,6 +46,10 @@ func (s *AuthService) LoginWithGoogle(ctx context.Context, in LoginInput) (*Logi
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUnauthenticated, err)
 	}
+	// 미검증 이메일은 신뢰 식별 정보로 저장하지 않는다(Google 권고).
+	if !identity.EmailVerified {
+		return nil, fmt.Errorf("%w: email not verified", ErrUnauthenticated)
+	}
 
 	user, err := s.q.UpsertUser(ctx, sqlc.UpsertUserParams{
 		GoogleSub: identity.Sub,
@@ -67,7 +71,7 @@ func (s *AuthService) LoginWithGoogle(ctx context.Context, in LoginInput) (*Logi
 
 	token, exp, err := s.jwt.Issue(db.UUIDString(user.ID), db.UUIDString(device.ID))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("issue jwt: %w", err)
 	}
 	return &LoginResult{Token: token, ExpiresAt: exp, User: user, Device: device}, nil
 }

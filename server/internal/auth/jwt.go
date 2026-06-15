@@ -54,7 +54,11 @@ func (m *JWTManager) Parse(tokenStr string) (*Claims, error) {
 			return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
 		}
 		return m.secret, nil
-	})
+	},
+		jwt.WithValidMethods([]string{"HS256"}), // alg confusion 방지(선언적)
+		jwt.WithIssuer("syncalarm"),             // 다른 용도로 같은 시크릿을 쓴 토큰 거부
+		jwt.WithExpirationRequired(),            // exp 누락 토큰 거부
+	)
 	if err != nil {
 		return nil, err
 	}

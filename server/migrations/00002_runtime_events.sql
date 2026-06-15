@@ -19,9 +19,11 @@ CREATE TABLE alarm_event (
   kind         TEXT NOT NULL CHECK (kind IN ('dismiss','snooze')),
   by_device_id UUID REFERENCES devices(id) ON DELETE SET NULL,
   snooze_until TIMESTAMPTZ,                           -- kind=snooze일 때 다음 발령 시각
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (alarm_id, fired_at, kind)                   -- ★멱등(PRD E4): 동시 해제 시 1건만, fan-out 1회
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- dismiss는 발령 회차당 1건만 허용한다(★멱등, PRD E4: 동시 해제 시 1건·fan-out 1회).
+-- snooze는 같은 회차에 maxCount까지 반복되므로 UNIQUE를 걸지 않는다(snooze_until로 구분).
+CREATE UNIQUE INDEX uq_alarm_event_dismiss ON alarm_event (alarm_id, fired_at) WHERE kind = 'dismiss';
 CREATE INDEX idx_event_user_created ON alarm_event(user_id, created_at);
 
 -- +goose Down
