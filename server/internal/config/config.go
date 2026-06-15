@@ -5,22 +5,29 @@ package config
 import (
 	"log/slog"
 	"os"
+	"strconv"
 	"strings"
 )
 
 type Config struct {
-	Env         string // dev | prod
-	Port        string // Railway가 PORT를 주입한다(수동 설정 금지)
-	LogLevel    slog.Level
-	DatabaseURL string // 비어 있으면 DB 없이 기동(/readyz 503)
+	Env             string // dev | prod
+	Port            string // Railway가 PORT를 주입한다(수동 설정 금지)
+	LogLevel        slog.Level
+	DatabaseURL     string   // 비어 있으면 DB 없이 기동(/readyz 503)
+	JWTSecret       string   // 자체 JWT 서명 키
+	JWTTTLSec       int      // JWT 만료(초)
+	GoogleClientIDs []string // 허용 OAuth client_id(콤마 구분)
 }
 
 func Load() *Config {
 	return &Config{
-		Env:         getenv("ENV", "dev"),
-		Port:        getenv("PORT", "8080"),
-		LogLevel:    parseLevel(getenv("LOG_LEVEL", "info")),
-		DatabaseURL: getenv("DATABASE_URL", ""),
+		Env:             getenv("ENV", "dev"),
+		Port:            getenv("PORT", "8080"),
+		LogLevel:        parseLevel(getenv("LOG_LEVEL", "info")),
+		DatabaseURL:     getenv("DATABASE_URL", ""),
+		JWTSecret:       getenv("JWT_SECRET", "dev-insecure-secret-change-me"),
+		JWTTTLSec:       getenvInt("JWT_TTL_SEC", 3600),
+		GoogleClientIDs: splitCSV(getenv("GOOGLE_CLIENT_IDS", "")),
 	}
 }
 
@@ -35,6 +42,29 @@ func getenv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func getenvInt(key string, fallback int) int {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			return n
+		}
+	}
+	return fallback
+}
+
+func splitCSV(s string) []string {
+	if s == "" {
+		return nil
+	}
+	parts := strings.Split(s, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if t := strings.TrimSpace(p); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 func parseLevel(s string) slog.Level {

@@ -1,0 +1,52 @@
+package httpapi
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"syncalarm/internal/auth"
+	"syncalarm/internal/service"
+)
+
+// Deps는 라우터가 핸들러를 구성하는 데 필요한 의존성이다.
+type Deps struct {
+	Pool   *pgxpool.Pool
+	JWT    *auth.JWTManager
+	Auth   *service.AuthService
+	Logger *slog.Logger
+}
+
+func NewRouter(d Deps) http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID)
+	r.Use(middleware.RealIP)
+	r.Use(middleware.Recoverer)
+	r.Use(RequestLogger(d.Logger))
+
+	r.Get("/healthz", Healthz)
+	r.Get("/readyz", Readyz(d.Pool))
+
+	r.Route("/v1", func(r chi.Router) {
+		// DB가 없으면(개발 모드) /v1 전체를 503으로 처리한다.
+		if d.Auth == nil {
+			r.HandleFunc("/*", func(w http.ResponseWriter, _ *http.Request) {
+				writeError(w, http.StatusServiceUnavailable, "database not configured")
+			})
+			return
+		}
+
+		ah := &authHandler{svc: d.Auth}
+		r.Post("/auth/google", ah.googleLogin)
+
+		// 보호 라우트(JWT 필요) — 4단계 devices, 5단계 alarms, 6단계 ws가 여기에 추가된다.
+		r.Group(func(r chi.Router) {
+			r.Use(d.JWT.Middleware)
+		})
+	})
+
+	return r
+}
