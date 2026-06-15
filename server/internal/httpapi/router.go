@@ -64,7 +64,7 @@ func NewRouter(d Deps) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(am.handler)
 
-			dh := &deviceHandler{svc: d.Device}
+			dh := &deviceHandler{svc: d.Device, hub: d.Hub}
 			r.Get("/devices", dh.list)
 			r.Patch("/devices/{id}", dh.update)
 			r.Delete("/devices/{id}", dh.delete)

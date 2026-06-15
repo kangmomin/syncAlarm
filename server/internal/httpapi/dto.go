@@ -66,10 +66,12 @@ func alarmToDTO(a sqlc.Alarm) alarmDTO {
 	return d
 }
 
-// tsString은 pgtype.Timestamptz를 RFC3339(UTC) 문자열로 변환한다(빈 값이면 "").
+// tsString은 pgtype.Timestamptz를 RFC3339Nano(UTC) 문자열로 변환한다(빈 값이면 "").
+// 소수초를 보존해야 LWW/델타 동기화의 updatedAt round-trip이 일치한다.
+// (RFC3339로 절삭하면 저장값보다 작아져 정상 수정이 매번 409 충돌로 거부됨)
 func tsString(t pgtype.Timestamptz) string {
 	if !t.Valid {
 		return ""
 	}
-	return t.Time.UTC().Format(time.RFC3339)
+	return t.Time.UTC().Format(time.RFC3339Nano)
 }

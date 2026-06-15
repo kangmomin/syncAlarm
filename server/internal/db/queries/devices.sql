@@ -24,6 +24,3 @@ RETURNING *;
 
 -- name: DeleteDevice :exec
 DELETE FROM devices WHERE id = $1 AND user_id = $2;
-
--- name: SetDeviceOnline :exec
-UPDATE devices SET online = $2, last_seen_at = now() WHERE id = $1;

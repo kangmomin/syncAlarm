@@ -83,20 +83,6 @@ func (q *Queries) ListDevicesByUser(ctx context.Context, userID pgtype.UUID) ([]
 	return items, nil
 }
 
-const setDeviceOnline = `-- name: SetDeviceOnline :exec
-UPDATE devices SET online = $2, last_seen_at = now() WHERE id = $1
-`
-
-type SetDeviceOnlineParams struct {
-	ID     pgtype.UUID `json:"id"`
-	Online bool        `json:"online"`
-}
-
-func (q *Queries) SetDeviceOnline(ctx context.Context, arg SetDeviceOnlineParams) error {
-	_, err := q.db.Exec(ctx, setDeviceOnline, arg.ID, arg.Online)
-	return err
-}
-
 const updateDevice = `-- name: UpdateDevice :one
 UPDATE devices
 SET name = COALESCE($1, name),

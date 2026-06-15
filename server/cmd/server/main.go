@@ -91,12 +91,8 @@ func main() {
 			slog.Warn("FCM_CREDENTIALS_JSON not set; using noop push sender")
 		}
 		eventSvc = service.NewEventService(pool, hub, sender)
-
-		// 연결/해제에 따라 devices.online 갱신(허브 고루틴을 막지 않게 비동기).
-		hub.SetCallbacks(
-			func(_, deviceID string) { go deviceSvc.SetOnline(context.Background(), deviceID, true) },
-			func(_, deviceID string) { go deviceSvc.SetOnline(context.Background(), deviceID, false) },
-		)
+		// online 상태는 hub.IsOnline(라이브 멤버십)을 진실로 사용한다.
+		// 별도 DB 갱신 콜백은 두지 않아 연결/해제 레이스를 원천 제거한다.
 	}
 
 	handler := httpapi.NewRouter(httpapi.Deps{

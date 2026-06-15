@@ -61,7 +61,7 @@ func (s *EventService) Handle(ctx context.Context, userID, deviceID string, env 
 		}
 		return nil
 	case "state":
-		return s.handleState(ctx, deviceID, env.Payload)
+		return s.handleState(ctx, userID, deviceID, env.Payload)
 	case "resync":
 		return s.handleResync(ctx, userID, env.Payload)
 	case "ping":
@@ -72,6 +72,9 @@ func (s *EventService) Handle(ctx context.Context, userID, deviceID string, env 
 }
 
 // Dismiss는 해제를 멱등 기록하고 다른 기기로 fan-out한다(REST/WS 공용).
+// NOTE: firedAt은 양 기기가 공유하는 "발령 회차 식별자"여야 한다(클라이언트 계약).
+// 기기별 로컬 시계의 실제 발령 순간이 아니라 결정론적 occurrence 키(예: 스케줄된 발령 시각)를
+// 보내야 clock skew(E12) 상황에서도 같은 회차로 매칭된다.
 func (s *EventService) Dismiss(ctx context.Context, userID, deviceID, alarmIDStr, firedAtStr string) error {
 	uid, did, aid, fa, err := s.parseEventKeys(userID, deviceID, alarmIDStr, firedAtStr)
 	if err != nil {
@@ -89,46 +92,22 @@ func (s *EventService) Dismiss(ctx context.Context, userID, deviceID, alarmIDStr
 		return fmt.Errorf("insert dismiss: %w", err)
 	}
 
-	_ = s.q.UpsertRuntimeState(ctx, sqlc.UpsertRuntimeStateParams{
+	if rerr := s.q.UpsertRuntimeState(ctx, sqlc.UpsertRuntimeStateParams{
 		AlarmID: aid, DeviceID: did, FiredAt: fa, Status: "dismissed", SnoozeCount: 0,
-	})
+	}); rerr != nil {
+		slog.Warn("upsert runtime state (dismiss)", "err", rerr)
+	}
 
 	// 최초 해제만 전파한다(중복 해제는 fan-out하지 않음).
 	if !already {
+		norm := tsRFC(fa) // 정규화된 firedAt으로 전파(live/resync 표현 일치)
 		if s.hub != nil {
-			s.hub.Broadcast(userID, deviceID, dismissEnv(alarmIDStr, firedAtStr, deviceID))
+			s.hub.Broadcast(userID, deviceID, dismissEnv(alarmIDStr, norm, deviceID))
 		}
-		// WS 미연결(앱 종료) android 기기는 FCM으로 깨운다.
-		s.notifyOfflineAndroid(ctx, userID, deviceID, alarmIDStr, firedAtStr)
+		// 푸시는 best-effort 폴백 — 요청/연결 컨텍스트를 막지 않게 분리 실행한다.
+		go s.notifyOfflineAndroid(context.WithoutCancel(ctx), userID, deviceID, alarmIDStr, norm)
 	}
 	return nil
-}
-
-// notifyOfflineAndroid는 online=false인 android 기기에 FCM 푸시를 보낸다(발신 기기 제외).
-func (s *EventService) notifyOfflineAndroid(ctx context.Context, userID, exceptDeviceID, alarmID, firedAt string) {
-	if s.push == nil {
-		return
-	}
-	uid, err := db.ParseUUID(userID)
-	if err != nil {
-		return
-	}
-	devices, err := s.q.ListDevicesByUser(ctx, uid)
-	if err != nil {
-		slog.Warn("notify: list devices", "err", err)
-		return
-	}
-	for _, d := range devices {
-		if d.Type != "android" || d.Online || d.FcmToken == nil || *d.FcmToken == "" {
-			continue
-		}
-		if db.UUIDString(d.ID) == exceptDeviceID {
-			continue
-		}
-		if err := s.push.SendDismiss(ctx, *d.FcmToken, alarmID, firedAt); err != nil {
-			slog.Warn("fcm send failed", "device", db.UUIDString(d.ID), "err", err)
-		}
-	}
 }
 
 // Snooze는 스누즈를 기록하고 다른 기기로 fan-out한다(스누즈는 회차당 여러 번 가능).
@@ -156,12 +135,14 @@ func (s *EventService) Snooze(ctx context.Context, userID, deviceID, alarmIDStr,
 		return fmt.Errorf("insert snooze: %w", err)
 	}
 
-	_ = s.q.UpsertRuntimeState(ctx, sqlc.UpsertRuntimeStateParams{
+	if rerr := s.q.UpsertRuntimeState(ctx, sqlc.UpsertRuntimeStateParams{
 		AlarmID: aid, DeviceID: did, FiredAt: fa, Status: "snoozed", SnoozeCount: snoozeCount,
-	})
+	}); rerr != nil {
+		slog.Warn("upsert runtime state (snooze)", "err", rerr)
+	}
 
 	if s.hub != nil {
-		s.hub.Broadcast(userID, deviceID, snoozeEnv(alarmIDStr, firedAtStr, deviceID, snoozeUntilStr, snoozeCount))
+		s.hub.Broadcast(userID, deviceID, snoozeEnv(alarmIDStr, tsRFC(fa), deviceID, tsRFC(su), snoozeCount))
 	}
 	return nil
 }
@@ -195,7 +176,7 @@ func (s *EventService) DismissState(ctx context.Context, userID, alarmIDStr, fir
 	return st, nil
 }
 
-func (s *EventService) handleState(ctx context.Context, deviceID string, raw json.RawMessage) []ws.Envelope {
+func (s *EventService) handleState(ctx context.Context, userID, deviceID string, raw json.RawMessage) []ws.Envelope {
 	var p struct {
 		AlarmID     string `json:"alarmId"`
 		FiredAt     string `json:"firedAt"`
@@ -210,6 +191,10 @@ func (s *EventService) handleState(ctx context.Context, deviceID string, raw jso
 	default:
 		return []ws.Envelope{errEnv("bad status")}
 	}
+	uid, err := db.ParseUUID(userID)
+	if err != nil {
+		return []ws.Envelope{errEnv("bad user")}
+	}
 	did, err := db.ParseUUID(deviceID)
 	if err != nil {
 		return []ws.Envelope{errEnv("bad device")}
@@ -222,11 +207,15 @@ func (s *EventService) handleState(ctx context.Context, deviceID string, raw jso
 	if err != nil {
 		return []ws.Envelope{errEnv("bad firedAt")}
 	}
+	// dismiss/snooze와 동일하게 알람 소유를 검증한다(타 사용자 알람에 상태 기록 차단, IDOR 방지).
+	if err := s.assertAlarmOwned(ctx, aid, uid); err != nil {
+		return []ws.Envelope{errEnv(userMessage(err))}
+	}
 	if err := s.q.UpsertRuntimeState(ctx, sqlc.UpsertRuntimeStateParams{
 		AlarmID: aid, DeviceID: did, FiredAt: pgtype.Timestamptz{Time: firedAt, Valid: true},
 		Status: p.Status, SnoozeCount: p.SnoozeCount,
 	}); err != nil {
-		slog.Error("upsert runtime state", "err", err)
+		slog.Warn("upsert runtime state (state)", "err", err)
 	}
 	return nil
 }
@@ -236,7 +225,8 @@ func (s *EventService) handleResync(ctx context.Context, userID string, raw json
 		Since string `json:"since"`
 	}
 	_ = json.Unmarshal(raw, &p)
-	since := time.Time{}
+	// 빈/유실 cursor면 전체 이력 대신 최근 24시간으로 제한한다(과거 이벤트 폭주 방지).
+	since := time.Now().Add(-24 * time.Hour)
 	if p.Since != "" {
 		if t, err := time.Parse(time.RFC3339, p.Since); err == nil {
 			since = t
@@ -258,6 +248,40 @@ func (s *EventService) handleResync(ctx context.Context, userID string, raw json
 		out = append(out, eventToEnv(e))
 	}
 	return out
+}
+
+// notifyOfflineAndroid는 WS 미연결 android 기기에 FCM 푸시를 보낸다(발신 기기 제외).
+// best-effort online DB 컬럼이 아니라 허브 실시간 멤버십을 진실로 사용한다(연결/해제 레이스 회피).
+func (s *EventService) notifyOfflineAndroid(ctx context.Context, userID, exceptDeviceID, alarmID, firedAt string) {
+	if s.push == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	uid, err := db.ParseUUID(userID)
+	if err != nil {
+		return
+	}
+	devices, err := s.q.ListDevicesByUser(ctx, uid)
+	if err != nil {
+		slog.Warn("notify: list devices", "err", err)
+		return
+	}
+	for _, d := range devices {
+		deviceID := db.UUIDString(d.ID)
+		if d.Type != "android" || d.FcmToken == nil || *d.FcmToken == "" {
+			continue
+		}
+		if deviceID == exceptDeviceID {
+			continue
+		}
+		if s.hub != nil && s.hub.IsOnline(userID, deviceID) {
+			continue // WS로 이미 받았음
+		}
+		if err := s.push.SendDismiss(ctx, *d.FcmToken, alarmID, firedAt); err != nil {
+			slog.Warn("fcm send failed", "device", deviceID, "err", err)
+		}
+	}
 }
 
 // --- 헬퍼 ---
@@ -308,7 +332,8 @@ func tsRFC(t pgtype.Timestamptz) string {
 	if !t.Valid {
 		return ""
 	}
-	return t.Time.UTC().Format(time.RFC3339)
+	// RFC3339Nano로 소수초를 보존한다(LWW/델타 동기화 round-trip 일관성, 절삭 시 spurious 409).
+	return t.Time.UTC().Format(time.RFC3339Nano)
 }
 
 func errEnv(msg string) ws.Envelope {

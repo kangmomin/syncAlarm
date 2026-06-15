@@ -7,10 +7,12 @@ import (
 
 	"syncalarm/internal/auth"
 	"syncalarm/internal/service"
+	"syncalarm/internal/ws"
 )
 
 type deviceHandler struct {
 	svc *service.DeviceService
+	hub *ws.Hub
 }
 
 func (h *deviceHandler) list(w http.ResponseWriter, r *http.Request) {
@@ -22,7 +24,9 @@ func (h *deviceHandler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]deviceDTO, 0, len(devices))
 	for _, d := range devices {
-		out = append(out, deviceToDTO(d))
+		dto := deviceToDTO(d)
+		dto.Online = h.hub.IsOnline(claims.UserID, dto.ID) // 라이브 WS 멤버십이 진실
+		out = append(out, dto)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"devices": out})
 }

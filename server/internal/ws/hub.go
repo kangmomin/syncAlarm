@@ -3,6 +3,7 @@ package ws
 import (
 	"context"
 	"log/slog"
+	"sync"
 
 	"github.com/coder/websocket"
 )
@@ -25,6 +26,8 @@ type Hub struct {
 	unregister chan *Client
 	broadcast  chan broadcastMsg
 	clients    map[string]map[string]*Client // userID -> deviceID -> client
+	presence   sync.Map                      // presenceKey -> struct{}: 라이브 멤버십(외부 조회용)
+	done       chan struct{}
 
 	onConnect    func(userID, deviceID string)
 	onDisconnect func(userID, deviceID string)
@@ -36,6 +39,7 @@ func NewHub() *Hub {
 		unregister: make(chan *Client),
 		broadcast:  make(chan broadcastMsg, broadcastBuffer),
 		clients:    make(map[string]map[string]*Client),
+		done:       make(chan struct{}),
 	}
 }
 
@@ -45,11 +49,23 @@ func (h *Hub) SetCallbacks(onConnect, onDisconnect func(userID, deviceID string)
 	h.onDisconnect = onDisconnect
 }
 
+// Done은 허브 종료 시 닫힌다(Connect의 register 송신 이탈용).
+func (h *Hub) Done() <-chan struct{} { return h.done }
+
+// IsOnline은 해당 기기가 현재 WS로 연결돼 있는지 반환한다(FCM 발송 결정의 진실).
+func (h *Hub) IsOnline(userID, deviceID string) bool {
+	_, ok := h.presence.Load(presenceKey(userID, deviceID))
+	return ok
+}
+
+func presenceKey(userID, deviceID string) string { return userID + "|" + deviceID }
+
 // Run은 단일 고루틴에서 clients 맵을 독점 관리한다. ctx 취소 시 모든 연결을 닫는다.
 func (h *Hub) Run(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
+			close(h.done)
 			h.closeAll()
 			return
 		case c := <-h.register:
@@ -73,6 +89,7 @@ func (h *Hub) addClient(c *Client) {
 		old.close(websocket.StatusPolicyViolation, "replaced by new connection")
 	}
 	devs[c.deviceID] = c
+	h.presence.Store(presenceKey(c.userID, c.deviceID), struct{}{})
 	if h.onConnect != nil {
 		h.onConnect(c.userID, c.deviceID)
 	}
@@ -86,13 +103,7 @@ func (h *Hub) removeClient(c *Client) {
 	}
 	// 현재 등록된 연결이 c일 때만 제거(교체로 이미 다른 연결이 등록됐을 수 있음).
 	if cur, ok := devs[c.deviceID]; ok && cur == c {
-		delete(devs, c.deviceID)
-		if len(devs) == 0 {
-			delete(h.clients, c.userID)
-		}
-		if h.onDisconnect != nil {
-			h.onDisconnect(c.userID, c.deviceID)
-		}
+		h.evict(c.userID, c.deviceID, devs)
 	}
 	c.close(websocket.StatusNormalClosure, "")
 }
@@ -108,11 +119,20 @@ func (h *Hub) fanout(m broadcastMsg) {
 		default:
 			// 느린 소비자: 연결을 닫고 제거한다(재연결 시 resync로 복구).
 			c.close(websocket.StatusPolicyViolation, "send buffer full")
-			delete(devs, did)
+			h.evict(m.userID, did, devs)
 		}
 	}
+}
+
+// evict는 연결을 레지스트리/presence에서 제거하고 onDisconnect를 호출한다(정리 단일 경로).
+func (h *Hub) evict(userID, deviceID string, devs map[string]*Client) {
+	delete(devs, deviceID)
 	if len(devs) == 0 {
-		delete(h.clients, m.userID)
+		delete(h.clients, userID)
+	}
+	h.presence.Delete(presenceKey(userID, deviceID))
+	if h.onDisconnect != nil {
+		h.onDisconnect(userID, deviceID)
 	}
 }
 

@@ -81,15 +81,6 @@ func (s *DeviceService) Update(ctx context.Context, userID, deviceID string, in 
 	return d, nil
 }
 
-// SetOnline은 WebSocket 연결/해제에 따라 기기의 online 상태를 갱신한다(best-effort).
-func (s *DeviceService) SetOnline(ctx context.Context, deviceID string, online bool) {
-	did, err := db.ParseUUID(deviceID)
-	if err != nil {
-		return
-	}
-	_ = s.q.SetDeviceOnline(ctx, sqlc.SetDeviceOnlineParams{ID: did, Online: online})
-}
-
 // Delete는 멱등하다(없는 기기여도 에러 없음). 본인 소유 기기만 삭제된다.
 func (s *DeviceService) Delete(ctx context.Context, userID, deviceID string) error {
 	uid, err := db.ParseUUID(userID)
