@@ -23,6 +23,25 @@ public sealed class OccurrenceCalculator
         return null;
     }
 
+    /// <summary>beforeLocal 이전(또는 같은)의 가장 최근 발령 시각. 크래시/재부팅 복구용(PRD E9).</summary>
+    public DateTime? PreviousOccurrence(string timeOfDay, IReadOnlyList<int> repeatDays, DateTime beforeLocal)
+    {
+        if (!TryParseHourMin(timeOfDay, out int h, out int m))
+            return null;
+
+        for (int i = 0; i <= 7; i++)
+        {
+            var d = beforeLocal.Date.AddDays(-i);
+            var cand = new DateTime(d.Year, d.Month, d.Day, h, m, 0, DateTimeKind.Local);
+            if (cand > beforeLocal)
+                continue;
+            int dow = (int)cand.DayOfWeek;
+            if (repeatDays.Count == 0 || repeatDays.Contains(dow))
+                return cand;
+        }
+        return null;
+    }
+
     public static bool TryParseHourMin(string timeOfDay, out int hour, out int minute)
     {
         hour = minute = 0;

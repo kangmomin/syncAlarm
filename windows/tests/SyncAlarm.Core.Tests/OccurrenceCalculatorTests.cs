@@ -42,4 +42,20 @@ public class OccurrenceCalculatorTests
     {
         Assert.Null(_calc.NextOccurrence(bad, Array.Empty<int>(), new DateTime(2026, 6, 16, 6, 0, 0, DateTimeKind.Local)));
     }
+
+    [Fact]
+    public void Previous_TodayIfAlreadyPassed()
+    {
+        var before = new DateTime(2026, 6, 16, 8, 0, 0, DateTimeKind.Local);
+        var prev = _calc.PreviousOccurrence("07:00", Array.Empty<int>(), before);
+        Assert.Equal(new DateTime(2026, 6, 16, 7, 0, 0, DateTimeKind.Local), prev);
+    }
+
+    [Fact]
+    public void Previous_YesterdayIfNotYetToday()
+    {
+        var before = new DateTime(2026, 6, 16, 6, 0, 0, DateTimeKind.Local);
+        var prev = _calc.PreviousOccurrence("07:00", Array.Empty<int>(), before);
+        Assert.Equal(new DateTime(2026, 6, 15, 7, 0, 0, DateTimeKind.Local), prev);
+    }
 }
