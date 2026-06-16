@@ -16,9 +16,16 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+
+        // 서버 주소·OAuth 웹 클라이언트 ID는 gradle.properties 또는 -P로 주입(기본값은 에뮬레이터/미설정).
+        val serverBaseUrl = (project.findProperty("syncalarm.serverBaseUrl") as String?) ?: "http://10.0.2.2:8080/"
+        val googleClientId = (project.findProperty("syncalarm.googleServerClientId") as String?) ?: ""
+        buildConfigField("String", "SERVER_BASE_URL", "\"$serverBaseUrl\"")
+        buildConfigField("String", "GOOGLE_SERVER_CLIENT_ID", "\"$googleClientId\"")
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -48,6 +55,8 @@ dependencies {
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
     debugImplementation(libs.compose.ui.tooling)
+
+    implementation(libs.kotlinx.coroutines.android)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
