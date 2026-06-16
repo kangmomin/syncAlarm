@@ -16,6 +16,7 @@ import com.syncalarm.data.rest.SyncApiClient
 import com.syncalarm.data.rest.SyncApiFactory
 import com.syncalarm.data.storage.StorageFactory
 import com.syncalarm.data.sync.SyncEngine
+import com.syncalarm.data.ws.SyncSocket
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -49,6 +50,9 @@ object AppModule {
 
     @Provides @Singleton
     fun syncEngine(api: SyncApiClient, store: AlarmStore): SyncEngine = SyncEngine(api, store)
+
+    @Provides @Singleton
+    fun syncSocket(tokens: AuthTokenProvider): SyncSocket = SyncSocket(AppConfig.serverBaseUrl, tokens)
 
     @Provides @Singleton
     fun googleAuthClient(@ApplicationContext context: Context): GoogleAuthClient =

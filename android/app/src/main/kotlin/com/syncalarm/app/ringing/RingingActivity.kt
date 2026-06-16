@@ -27,13 +27,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.syncalarm.app.alarm.AlarmForegroundService
+import com.syncalarm.app.alarm.AlarmIntents
 import com.syncalarm.app.mission.CameraCapture
 import com.syncalarm.app.mission.ImageHashing
 import com.syncalarm.app.mission.RingingUiState
 import com.syncalarm.app.mission.RingingViewModel
+import com.syncalarm.app.sync.RingingController
 import dagger.hilt.android.AndroidEntryPoint
 import androidx.compose.runtime.LaunchedEffect
 import androidx.hilt.navigation.compose.hiltViewModel
+import javax.inject.Inject
 
 /**
  * 발령 시 잠금화면 위에 표시되는 풀스크린 미션 화면. 모든 미션을 완료해야 해제된다.
@@ -42,11 +45,15 @@ import androidx.hilt.navigation.compose.hiltViewModel
 @AndroidEntryPoint
 class RingingActivity : ComponentActivity() {
 
+    @Inject lateinit var ringingController: RingingController
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showOverLockScreen()
 
-        val label = intent.getStringExtra(com.syncalarm.app.alarm.AlarmIntents.EXTRA_LABEL).orEmpty()
+        val alarmId = intent.getStringExtra(AlarmIntents.EXTRA_ALARM_ID).orEmpty()
+        val firedAt = intent.getStringExtra(AlarmIntents.EXTRA_FIRED_AT).orEmpty()
+        val label = intent.getStringExtra(AlarmIntents.EXTRA_LABEL).orEmpty()
 
         setContent {
             MaterialTheme {
@@ -54,11 +61,18 @@ class RingingActivity : ComponentActivity() {
                 val vm: RingingViewModel = hiltViewModel()
                 val state = vm.ui
 
-                // 해제 완료 시 서비스 정지 + 화면 종료
+                // 로컬 미션 완료 시 서비스 정지 + 화면 종료
                 LaunchedEffect(state) {
                     if (state is RingingUiState.Dismissed) {
                         AlarmForegroundService.stop(this@RingingActivity)
                         finish()
+                    }
+                }
+
+                // 타 기기/FCM 해제(F5.1): 이 회차가 외부에서 해제되면 화면 종료(서비스는 AppSyncManager가 정지)
+                LaunchedEffect(Unit) {
+                    ringingController.externalDismiss.collect { occ ->
+                        if (occ.alarmId == alarmId && occ.firedAt == firedAt) finish()
                     }
                 }
 

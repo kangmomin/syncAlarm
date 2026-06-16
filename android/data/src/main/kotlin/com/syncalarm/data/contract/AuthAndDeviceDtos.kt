@@ -46,3 +46,7 @@ data class AlarmsEnvelope(val alarms: List<AlarmDto> = emptyList())
 /** POST /v1/alarms/{id}/dismiss 본문. */
 @Serializable
 data class DismissBody(val firedAt: String)
+
+/** PATCH /v1/devices/{id} 본문(FCM 토큰 갱신 등). null 필드는 생략(explicitNulls=false). */
+@Serializable
+data class UpdateDeviceBody(val name: String? = null, val fcmToken: String? = null)

@@ -6,10 +6,12 @@ import com.syncalarm.data.contract.DevicesEnvelope
 import com.syncalarm.data.contract.DismissBody
 import com.syncalarm.data.contract.GoogleLoginRequest
 import com.syncalarm.data.contract.LoginResponse
+import com.syncalarm.data.contract.UpdateDeviceBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
@@ -40,4 +42,7 @@ interface SyncApi {
 
     @GET("v1/devices")
     suspend fun getDevices(): DevicesEnvelope
+
+    @PATCH("v1/devices/{id}")
+    suspend fun updateDevice(@Path("id") id: String, @Body body: UpdateDeviceBody): Response<Unit>
 }

@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.syncalarm.app.ringing.RingingActivity
+import com.syncalarm.app.sync.RingingController
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -22,6 +23,7 @@ import javax.inject.Inject
 class AlarmForegroundService : Service() {
 
     @Inject lateinit var player: AlarmSoundPlayer
+    @Inject lateinit var ringing: RingingController
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -29,6 +31,7 @@ class AlarmForegroundService : Service() {
         when (intent?.action) {
             AlarmIntents.ACTION_STOP -> {
                 player.stop()
+                ringing.clear()
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -42,6 +45,7 @@ class AlarmForegroundService : Service() {
                     return START_NOT_STICKY
                 }
                 val label = intent.getStringExtra(AlarmIntents.EXTRA_LABEL).orEmpty()
+                ringing.setActive(alarmId, firedAt) // 타 기기 해제 매칭용
                 ServiceCompat.startForeground(
                     this,
                     AlarmNotifications.FGS_NOTIFICATION_ID,
@@ -56,6 +60,7 @@ class AlarmForegroundService : Service() {
 
     override fun onDestroy() {
         player.stop()
+        ringing.clear()
         super.onDestroy()
     }
 

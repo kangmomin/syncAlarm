@@ -54,4 +54,9 @@ class SyncApiClient(private val api: SyncApi) {
     }
 
     suspend fun getDevices(): List<DeviceDto> = api.getDevices().devices
+
+    suspend fun updateDeviceFcmToken(deviceId: String, fcmToken: String) {
+        val resp = api.updateDevice(deviceId, com.syncalarm.data.contract.UpdateDeviceBody(fcmToken = fcmToken))
+        if (!resp.isSuccessful) error("update device failed: HTTP ${resp.code()}")
+    }
 }
