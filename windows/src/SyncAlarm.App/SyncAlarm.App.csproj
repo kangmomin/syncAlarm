@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\SyncAlarm.Core\SyncAlarm.Core.csproj" />
+    <ProjectReference Include="..\SyncAlarm.ApiClient\SyncAlarm.ApiClient.csproj" />
+    <ProjectReference Include="..\SyncAlarm.Infrastructure\SyncAlarm.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+</Project>

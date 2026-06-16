@@ -1,0 +1,9 @@
+<Project>
+  <!-- windows/ 하위 모든 프로젝트 공통 설정. server/(Go)에는 영향 없음. -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

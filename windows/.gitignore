@@ -1,0 +1,8 @@
+# .NET build output
+bin/
+obj/
+*.user
+.vs/
+
+# Local secrets (DPAPI store는 %LOCALAPPDATA%에 저장되므로 repo와 무관)
+appsettings.Local.json

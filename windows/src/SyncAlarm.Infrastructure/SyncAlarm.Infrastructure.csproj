@@ -1,0 +1,13 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\SyncAlarm.Core\SyncAlarm.Core.csproj" />
+    <ProjectReference Include="..\SyncAlarm.ApiClient\SyncAlarm.ApiClient.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <!-- win32 P/Invoke(전원·오토스타트), NAudio, DPAPI 등 Windows 전용 API 사용 -->
+    <TargetFramework>net8.0-windows</TargetFramework>
+  </PropertyGroup>
+
+</Project>
