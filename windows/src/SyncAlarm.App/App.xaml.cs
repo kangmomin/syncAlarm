@@ -1,3 +1,4 @@
+using System.Net.Http;
 using System.Windows;
 using Application = System.Windows.Application; // WinForms와 모호성 해소
 using Microsoft.Extensions.DependencyInjection;
@@ -7,6 +8,7 @@ using SyncAlarm.ApiClient.Rest;
 using SyncAlarm.ApiClient.Sync;
 using SyncAlarm.ApiClient.Ws;
 using SyncAlarm.App.Services;
+using SyncAlarm.App.ViewModels;
 using SyncAlarm.Core.Audio;
 using SyncAlarm.Core.Scheduling;
 using SyncAlarm.Core.Storage;
@@ -81,7 +83,9 @@ public partial class App : Application
             sp.GetRequiredService<OccurrenceCalculator>(),
             sp.GetRequiredService<IClock>()));
         s.AddSingleton<IAlarmPlayer, AlarmPlayer>();
+        s.AddSingleton<GoogleLoopbackAuth>(_ => new GoogleLoopbackAuth(AppConfig.GoogleClientId, new HttpClient()));
         s.AddSingleton<AlarmCoordinator>();
+        s.AddSingleton<MainViewModel>();
         s.AddSingleton<MainWindow>();
     }
 

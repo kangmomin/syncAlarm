@@ -1,14 +1,16 @@
 using System.ComponentModel;
 using System.Windows;
 using Application = System.Windows.Application; // WinForms와 모호성 해소
+using SyncAlarm.App.ViewModels;
 
 namespace SyncAlarm.App;
 
 public partial class MainWindow : Window
 {
-    public MainWindow()
+    public MainWindow(MainViewModel vm)
     {
         InitializeComponent();
+        DataContext = vm;
     }
 
     protected override void OnClosing(CancelEventArgs e)

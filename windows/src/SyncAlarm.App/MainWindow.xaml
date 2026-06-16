@@ -1,12 +1,58 @@
-﻿<Window x:Class="SyncAlarm.App.MainWindow"
+<Window x:Class="SyncAlarm.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:SyncAlarm.App"
         mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
-    <Grid>
+        Title="SyncAlarm" Height="480" Width="640">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
 
+        <!-- 상태 + 로그인/새로고침 -->
+        <DockPanel Grid.Row="0" LastChildFill="False">
+            <TextBlock Text="{Binding Status}" VerticalAlignment="Center" DockPanel.Dock="Left" FontSize="14"/>
+            <Button Content="새로고침" Command="{Binding RefreshCommand}" DockPanel.Dock="Right" Margin="8,0,0,0" Padding="12,4"/>
+            <Button Content="Google 로그인" Command="{Binding LoginCommand}" DockPanel.Dock="Right" Padding="12,4"/>
+        </DockPanel>
+
+        <!-- 알람 추가 -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,14">
+            <TextBlock Text="시각" VerticalAlignment="Center" Margin="0,0,6,0"/>
+            <TextBox Text="{Binding NewTime}" Width="70" VerticalContentAlignment="Center"/>
+            <TextBlock Text="라벨" VerticalAlignment="Center" Margin="12,0,6,0"/>
+            <TextBox Text="{Binding NewLabel}" Width="200" VerticalContentAlignment="Center"/>
+            <Button Content="추가 (수학 3문제)" Command="{Binding AddCommand}" Margin="12,0,0,0" Padding="12,4"/>
+        </StackPanel>
+
+        <!-- 알람 목록 -->
+        <ListView Grid.Row="2" ItemsSource="{Binding Alarms}">
+            <ListView.View>
+                <GridView>
+                    <GridViewColumn Header="시각" DisplayMemberBinding="{Binding TimeOfDay}" Width="70"/>
+                    <GridViewColumn Header="라벨" DisplayMemberBinding="{Binding Label}" Width="200"/>
+                    <GridViewColumn Header="반복" DisplayMemberBinding="{Binding Repeat}" Width="120"/>
+                    <GridViewColumn Header="켜짐" DisplayMemberBinding="{Binding Enabled}" Width="50"/>
+                    <GridViewColumn Header="" Width="150">
+                        <GridViewColumn.CellTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="켜기/끄기" Padding="6,2"
+                                            Command="{Binding DataContext.ToggleCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                            CommandParameter="{Binding}"/>
+                                    <Button Content="삭제" Padding="6,2" Margin="6,0,0,0"
+                                            Command="{Binding DataContext.DeleteCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                            CommandParameter="{Binding}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </GridViewColumn.CellTemplate>
+                    </GridViewColumn>
+                </GridView>
+            </ListView.View>
+        </ListView>
     </Grid>
 </Window>
