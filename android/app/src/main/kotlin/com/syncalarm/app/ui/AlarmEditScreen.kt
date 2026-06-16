@@ -75,7 +75,13 @@ fun AlarmEditScreen(vm: MainViewModel, existing: Alarm?, onDone: () -> Unit) {
     if (capturing) {
         Box(Modifier.fillMaxSize()) {
             CameraCapture(
-                onCaptured = { bmp -> scope.launch { baselineRef = vm.saveBaseline(bmp); capturing = false } },
+                onCaptured = { bmp ->
+                    scope.launch {
+                        baselineRef = vm.saveBaseline(bmp)
+                        bmp.recycle()
+                        capturing = false
+                    }
+                },
                 onFallback = { capturing = false },
                 modifier = Modifier.fillMaxSize(),
             )

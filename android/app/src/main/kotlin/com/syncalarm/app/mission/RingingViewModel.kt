@@ -3,10 +3,8 @@ package com.syncalarm.app.mission
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.syncalarm.app.alarm.AlarmIntents
 import com.syncalarm.core.missions.MathMissionGenerator
 import com.syncalarm.core.missions.MathProblem
 import com.syncalarm.core.missions.MissionResolver
@@ -33,11 +31,11 @@ class RingingViewModel @Inject constructor(
     private val store: AlarmStore,
     private val dismisser: AlarmDismisser,
     private val baselineStore: PhotoBaselineStore,
-    savedState: SavedStateHandle,
 ) : ViewModel() {
 
-    private val alarmId: String = savedState.get<String>(AlarmIntents.EXTRA_ALARM_ID).orEmpty()
-    private val firedAt: String = savedState.get<String>(AlarmIntents.EXTRA_FIRED_AT).orEmpty()
+    private var alarmId: String = ""
+    private var firedAt: String = ""
+    private var started = false
 
     var ui by mutableStateOf<RingingUiState>(RingingUiState.Loading)
         private set
@@ -53,7 +51,15 @@ class RingingViewModel @Inject constructor(
     private var baselineHash: Long? = null
     private var failCount = 0
 
-    init {
+    /**
+     * RingingActivity가 인텐트 extras로 초기화한다. Activity는 SavedStateHandle에 인텐트 extras를
+     * 자동 주입하지 않으므로(내비게이션/프래그먼트와 달리) 반드시 명시 전달해야 한다.
+     */
+    fun start(alarmId: String, firedAt: String) {
+        if (started) return
+        started = true
+        this.alarmId = alarmId
+        this.firedAt = firedAt
         viewModelScope.launch {
             val alarm = withContext(Dispatchers.IO) { store.get(alarmId) }
             session = MissionSession(alarm?.missions ?: emptyList())

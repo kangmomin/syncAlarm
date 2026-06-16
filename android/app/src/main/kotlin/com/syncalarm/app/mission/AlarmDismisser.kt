@@ -5,6 +5,8 @@ import com.syncalarm.core.storage.AlarmStore
 import com.syncalarm.data.auth.SessionProvider
 import com.syncalarm.data.rest.SyncApiClient
 import com.syncalarm.data.ws.SyncSocket
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,9 +23,11 @@ class AlarmDismisser @Inject constructor(
     private val socket: SyncSocket,
 ) {
     suspend fun dismiss(alarmId: String, firedAt: String) {
-        store.markDismissed(alarmId, firedAt, session.session?.deviceId)
-        store.get(alarmId)?.let { scheduler.scheduleNext(it) }
-
+        // 동기 Room 호출은 호출자 디스패처(예: Main)를 막을 수 있으므로 IO로 명시 분리.
+        withContext(Dispatchers.IO) {
+            store.markDismissed(alarmId, firedAt, session.session?.deviceId)
+            store.get(alarmId)?.let { scheduler.scheduleNext(it) }
+        }
         // WS 우선, 큐잉 실패(미연결) 시 REST 폴백(둘 다 멱등). 실패해도 다음 동기화/resync에서 수렴.
         if (!socket.sendDismiss(alarmId, firedAt)) {
             runCatching { api.dismiss(alarmId, firedAt) }

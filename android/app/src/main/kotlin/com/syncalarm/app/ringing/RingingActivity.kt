@@ -59,6 +59,7 @@ class RingingActivity : ComponentActivity() {
             MaterialTheme {
                 BackHandler(enabled = true) { /* 미션 완료 전 뒤로가기 차단 */ }
                 val vm: RingingViewModel = hiltViewModel()
+                LaunchedEffect(Unit) { vm.start(alarmId, firedAt) } // 인텐트 extras를 VM에 명시 전달
                 val state = vm.ui
 
                 // 로컬 미션 완료 시 서비스 정지 + 화면 종료
@@ -111,7 +112,11 @@ private fun RingingScreen(label: String, state: RingingUiState, vm: RingingViewM
             is RingingUiState.Math -> MathMission(state, onSubmit = vm::submitMath)
 
             is RingingUiState.Photo -> CameraCapture(
-                onCaptured = { bitmap -> vm.submitPhoto(ImageHashing.hash(bitmap)) },
+                onCaptured = { bitmap ->
+                    val h = ImageHashing.hash(bitmap)
+                    bitmap.recycle()
+                    vm.submitPhoto(h)
+                },
                 onFallback = vm::forceFallback,
                 modifier = Modifier.fillMaxSize(),
             )

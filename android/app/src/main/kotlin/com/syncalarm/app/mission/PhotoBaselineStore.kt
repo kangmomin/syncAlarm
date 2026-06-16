@@ -29,6 +29,10 @@ class PhotoBaselineStore @Inject constructor(@ApplicationContext private val con
         val f = file(ref)
         if (!f.exists()) return null
         val bmp = BitmapFactory.decodeFile(f.path) ?: return null
-        return ImageHashing.hash(bmp)
+        return try {
+            ImageHashing.hash(bmp)
+        } finally {
+            bmp.recycle() // 미션마다 호출되므로 디코드한 Bitmap을 즉시 해제(누수 방지)
+        }
     }
 }

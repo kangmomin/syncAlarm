@@ -9,6 +9,7 @@ import com.syncalarm.core.geo.GeoUtils
 import com.syncalarm.core.model.LocationConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -28,7 +29,8 @@ class LocationGate @Inject constructor(
     suspend fun shouldRing(location: LocationConfig?): Boolean {
         if (location == null || !location.enabled) return true
         if (!hasLocationPermission()) return true
-        val last = lastLocation() ?: return true
+        // GPS가 느리거나 멈출 수 있으므로 타임아웃(BroadcastReceiver goAsync 윈도우 보호). 미확보면 안전하게 발령.
+        val last = withTimeoutOrNull(LOCATION_TIMEOUT_MS) { lastLocation() } ?: return true
         val distance = GeoUtils.distanceMeters(last.latitude, last.longitude, location.lat, location.lng)
         return distance <= location.radiusM
     }
@@ -36,7 +38,7 @@ class LocationGate @Inject constructor(
     /** 알람 편집에서 "현재 위치로 지정"용. 권한/위치 미확보면 null. */
     suspend fun currentLatLng(): Pair<Double, Double>? {
         if (!hasLocationPermission()) return null
-        val loc = lastLocation() ?: return null
+        val loc = withTimeoutOrNull(LOCATION_TIMEOUT_MS) { lastLocation() } ?: return null
         return loc.latitude to loc.longitude
     }
 
@@ -54,5 +56,9 @@ class LocationGate @Inject constructor(
         fun granted(p: String) = context.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
         return granted(Manifest.permission.ACCESS_FINE_LOCATION) ||
             granted(Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+
+    private companion object {
+        const val LOCATION_TIMEOUT_MS = 5_000L
     }
 }

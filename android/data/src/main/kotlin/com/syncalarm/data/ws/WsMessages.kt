@@ -33,14 +33,21 @@ object WsMessageParser {
 
     fun asDismiss(payload: JsonObject?): DismissMessage? {
         val p = payload ?: return null
-        return DismissMessage(str(p, "alarmId"), str(p, "firedAt"), str(p, "byDeviceId"))
+        val alarmId = str(p, "alarmId")
+        val firedAt = str(p, "firedAt")
+        // 손상/변조된 페이로드(빈 키)는 거부 — 빈 (alarmId,firedAt)이 활성 회차와 오매칭/쓰레기 기록되는 것 방지.
+        if (alarmId.isEmpty() || firedAt.isEmpty()) return null
+        return DismissMessage(alarmId, firedAt, str(p, "byDeviceId"))
     }
 
     fun asSnooze(payload: JsonObject?): SnoozeMessage? {
         val p = payload ?: return null
+        val alarmId = str(p, "alarmId")
+        val firedAt = str(p, "firedAt")
+        if (alarmId.isEmpty() || firedAt.isEmpty()) return null
         return SnoozeMessage(
-            alarmId = str(p, "alarmId"),
-            firedAt = str(p, "firedAt"),
+            alarmId = alarmId,
+            firedAt = firedAt,
             byDeviceId = str(p, "byDeviceId"),
             snoozeUntil = (p["snoozeUntil"] as? JsonPrimitive)?.contentOrNull,
             snoozeCount = (p["snoozeCount"] as? JsonPrimitive)?.intOrNull ?: 0,

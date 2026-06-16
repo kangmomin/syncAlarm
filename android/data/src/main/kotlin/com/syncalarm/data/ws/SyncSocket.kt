@@ -48,10 +48,11 @@ class SyncSocket(
     private var pingJob: Job? = null
     private var loopJob: Job? = null
 
-    var onDismiss: ((DismissMessage) -> Unit)? = null
-    var onSnooze: ((SnoozeMessage) -> Unit)? = null
-    var onAlarmUpdated: ((Alarm) -> Unit)? = null
-    var onConnectionChanged: ((Boolean) -> Unit)? = null
+    // WS 수신 스레드와 설정 스레드 간 가시성 보장.
+    @Volatile var onDismiss: ((DismissMessage) -> Unit)? = null
+    @Volatile var onSnooze: ((SnoozeMessage) -> Unit)? = null
+    @Volatile var onAlarmUpdated: ((Alarm) -> Unit)? = null
+    @Volatile var onConnectionChanged: ((Boolean) -> Unit)? = null
 
     fun start() {
         if (running) return
