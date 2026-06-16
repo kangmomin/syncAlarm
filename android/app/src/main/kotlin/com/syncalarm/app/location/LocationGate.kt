@@ -33,6 +33,13 @@ class LocationGate @Inject constructor(
         return distance <= location.radiusM
     }
 
+    /** 알람 편집에서 "현재 위치로 지정"용. 권한/위치 미확보면 null. */
+    suspend fun currentLatLng(): Pair<Double, Double>? {
+        if (!hasLocationPermission()) return null
+        val loc = lastLocation() ?: return null
+        return loc.latitude to loc.longitude
+    }
+
     private suspend fun lastLocation(): Location? = suspendCancellableCoroutine { cont ->
         try {
             client.lastLocation
