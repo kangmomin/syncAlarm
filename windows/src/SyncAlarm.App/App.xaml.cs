@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using SyncAlarm.ApiClient.Auth;
 using SyncAlarm.ApiClient.Rest;
 using SyncAlarm.ApiClient.Sync;
+using SyncAlarm.ApiClient.Ws;
 using SyncAlarm.App.Services;
 using SyncAlarm.Core.Audio;
 using SyncAlarm.Core.Scheduling;
@@ -44,6 +45,7 @@ public partial class App : Application
             .AddStandardResilienceHandler();
 
         s.AddSingleton<SyncEngine>();
+        s.AddSingleton<SyncSocket>(sp => new SyncSocket(AppConfig.ServerBaseUrl, sp.GetRequiredService<IAuthTokenProvider>()));
         s.AddSingleton<IAlarmScheduler>(sp => new TimerAlarmScheduler(
             sp.GetRequiredService<IAlarmStore>(),
             sp.GetRequiredService<OccurrenceCalculator>(),
