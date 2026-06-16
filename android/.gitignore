@@ -1,0 +1,9 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+.cxx/
+# Firebase 설정(민감) — 8a 단계에서 추가, 커밋 금지
+app/google-services.json

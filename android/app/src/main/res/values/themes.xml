@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose가 실제 테마를 그리므로 XML 테마는 시스템 기본 + 액션바 제거만 한다. -->
+    <style name="Theme.SyncAlarm" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
