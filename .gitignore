@@ -18,3 +18,6 @@ fcm-*.json
 Thumbs.db
 .idea/
 .vscode/
+
+# Claude Code 세션/계획/메모리(푸시 금지)
+.claude/
