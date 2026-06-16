@@ -1,0 +1,21 @@
+<Window x:Class="SyncAlarm.App.RingingWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SyncAlarm"
+        WindowStyle="None"
+        WindowState="Maximized"
+        Topmost="True"
+        ResizeMode="NoResize"
+        Background="#11141A">
+    <Grid>
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock x:Name="TimeText" FontSize="96" Foreground="White"
+                       HorizontalAlignment="Center" FontWeight="Light"/>
+            <TextBlock x:Name="LabelText" FontSize="28" Foreground="#9AA4B2"
+                       HorizontalAlignment="Center" Margin="0,8,0,40"/>
+            <!-- 7단계에서 미션 UI로 대체됨 -->
+            <Button x:Name="StopButton" Content="정지" FontSize="22"
+                    Padding="48,14" Click="OnStop" HorizontalAlignment="Center"/>
+        </StackPanel>
+    </Grid>
+</Window>
