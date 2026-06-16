@@ -7,15 +7,33 @@
         Topmost="True"
         ResizeMode="NoResize"
         Background="#11141A">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </Window.Resources>
     <Grid>
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock x:Name="TimeText" FontSize="96" Foreground="White"
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Width="520">
+            <TextBlock Text="{Binding ClockText}" FontSize="88" Foreground="White"
                        HorizontalAlignment="Center" FontWeight="Light"/>
-            <TextBlock x:Name="LabelText" FontSize="28" Foreground="#9AA4B2"
-                       HorizontalAlignment="Center" Margin="0,8,0,40"/>
-            <!-- 7단계에서 미션 UI로 대체됨 -->
-            <Button x:Name="StopButton" Content="정지" FontSize="22"
-                    Padding="48,14" Click="OnStop" HorizontalAlignment="Center"/>
+            <TextBlock Text="{Binding Label}" FontSize="24" Foreground="#9AA4B2"
+                       HorizontalAlignment="Center" Margin="0,4,0,32"/>
+
+            <!-- 미션 진행 -->
+            <StackPanel Visibility="{Binding HasMission, Converter={StaticResource BoolToVis}}">
+                <TextBlock Text="{Binding ProgressText}" FontSize="16" Foreground="#6B7280"
+                           HorizontalAlignment="Center" Margin="0,0,0,12"/>
+                <TextBlock Text="{Binding Question}" FontSize="52" Foreground="White"
+                           HorizontalAlignment="Center" Margin="0,0,0,20"/>
+                <TextBox Text="{Binding Answer, UpdateSourceTrigger=PropertyChanged}"
+                         FontSize="32" Padding="12" HorizontalContentAlignment="Center"
+                         Width="240" HorizontalAlignment="Center"/>
+                <Button Content="확인" Command="{Binding SubmitCommand}" IsDefault="True"
+                        FontSize="20" Padding="40,12" Margin="0,20,0,0" HorizontalAlignment="Center"/>
+            </StackPanel>
+
+            <!-- 미션 없음: 수동 정지 -->
+            <Button Content="정지" Command="{Binding StopCommand}" IsDefault="True"
+                    FontSize="22" Padding="48,14" HorizontalAlignment="Center"
+                    Visibility="{Binding HasNoMission, Converter={StaticResource BoolToVis}}"/>
         </StackPanel>
     </Grid>
 </Window>

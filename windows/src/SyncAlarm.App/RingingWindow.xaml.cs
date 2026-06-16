@@ -1,4 +1,5 @@
 using System.Windows;
+using SyncAlarm.App.ViewModels;
 using SyncAlarm.Core.Models;
 
 namespace SyncAlarm.App;
@@ -7,20 +8,17 @@ public partial class RingingWindow : Window
 {
     public event EventHandler? Dismissed;
 
-    private readonly Alarm _alarm;
-    private readonly string _firedAt;
+    public Alarm Alarm { get; }
+    public string FiredAt { get; }
 
     public RingingWindow(Alarm alarm, string firedAt)
     {
         InitializeComponent();
-        _alarm = alarm;
-        _firedAt = firedAt;
-        TimeText.Text = alarm.TimeOfDay;
-        LabelText.Text = string.IsNullOrWhiteSpace(alarm.Label) ? "알람" : alarm.Label;
+        Alarm = alarm;
+        FiredAt = firedAt;
+
+        var vm = new RingingViewModel(alarm);
+        vm.Completed += (_, _) => Dismissed?.Invoke(this, EventArgs.Empty);
+        DataContext = vm;
     }
-
-    public Alarm Alarm => _alarm;
-    public string FiredAt => _firedAt;
-
-    private void OnStop(object sender, RoutedEventArgs e) => Dismissed?.Invoke(this, EventArgs.Empty);
 }
