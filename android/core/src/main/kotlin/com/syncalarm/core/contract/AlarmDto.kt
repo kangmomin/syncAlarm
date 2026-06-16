@@ -16,7 +16,7 @@ data class AlarmDto(
     val label: String = "",
     val enabled: Boolean = false,
     val missions: List<MissionDto> = emptyList(),
-    val location: JsonObject? = null,   // 모바일 전용(9a에서 해석), 그 외엔 passthrough 보존
+    val location: LocationDto? = null,  // 모바일 전용 위치 조건(Windows는 미사용)
     val sound: JsonObject? = null,
     val maxDurationMin: Int = 0,
     val snooze: SnoozeDto? = null,
@@ -36,4 +36,12 @@ data class SnoozeDto(
     val enabled: Boolean = false,
     val intervalMin: Int = 5,
     val maxCount: Int = 3,
+)
+
+@Serializable
+data class LocationDto(
+    val lat: Double = 0.0,
+    val lng: Double = 0.0,
+    val radiusM: Double = 0.0,
+    val enabled: Boolean = false,
 )

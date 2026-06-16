@@ -2,6 +2,7 @@ package com.syncalarm.core.contract
 
 import com.syncalarm.core.model.Alarm
 import com.syncalarm.core.model.Difficulty
+import com.syncalarm.core.model.LocationConfig
 import com.syncalarm.core.model.MathConfig
 import com.syncalarm.core.model.Mission
 import com.syncalarm.core.model.MissionType
@@ -28,6 +29,7 @@ object AlarmMapper {
         label = d.label,
         enabled = d.enabled,
         missions = d.missions.map(::toDomainMission),
+        location = d.location?.let { LocationConfig(it.lat, it.lng, it.radiusM, it.enabled) },
         snooze = d.snooze?.let { SnoozeConfig(it.enabled, it.intervalMin, it.maxCount) } ?: SnoozeConfig(),
         maxDurationMin = d.maxDurationMin,
         updatedAt = d.updatedAt,
@@ -42,6 +44,7 @@ object AlarmMapper {
         label = a.label,
         enabled = a.enabled,
         missions = a.missions.map(::toDtoMission),
+        location = a.location?.let { LocationDto(it.lat, it.lng, it.radiusM, it.enabled) },
         snooze = SnoozeDto(a.snooze.enabled, a.snooze.intervalMin, a.snooze.maxCount),
         maxDurationMin = a.maxDurationMin,
         updatedAt = expectedUpdatedAt ?: a.updatedAt,

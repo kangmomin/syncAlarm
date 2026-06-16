@@ -11,6 +11,7 @@ data class Alarm(
     val label: String = "",
     val enabled: Boolean = true,
     val missions: List<Mission> = emptyList(),
+    val location: LocationConfig? = null,     // 모바일 위치 억제(PC는 무시)
     val snooze: SnoozeConfig = SnoozeConfig(),
     val maxDurationMin: Int = 15,
     val updatedAt: String = "",               // RFC3339Nano 원문(절삭 금지)

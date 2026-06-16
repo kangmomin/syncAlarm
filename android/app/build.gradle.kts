@@ -72,4 +72,7 @@ dependencies {
     // 8a: FCM 백업(google-services 플러그인/google-services.json은 사용자 준비물 — 미적용 시 런타임 비활성)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+
+    // 9a: 위치 억제(FusedLocation)
+    implementation(libs.play.services.location)
 }

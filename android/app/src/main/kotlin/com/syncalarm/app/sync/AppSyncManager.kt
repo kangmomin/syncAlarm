@@ -3,6 +3,7 @@ package com.syncalarm.app.sync
 import android.content.Context
 import com.syncalarm.app.alarm.AlarmForegroundService
 import com.syncalarm.app.alarm.AlarmScheduler
+import com.syncalarm.app.alarm.MissedAlarmRecovery
 import com.syncalarm.core.storage.AlarmStore
 import com.syncalarm.data.auth.SessionProvider
 import com.syncalarm.data.sync.SyncEngine
@@ -28,6 +29,7 @@ class AppSyncManager @Inject constructor(
     private val scheduler: AlarmScheduler,
     private val session: SessionProvider,
     private val ringing: RingingController,
+    private val recovery: MissedAlarmRecovery,
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -50,6 +52,12 @@ class AppSyncManager @Inject constructor(
             if (d.byDeviceId != myDeviceId()) onRemoteDismiss(d.alarmId, d.firedAt, d.byDeviceId)
         }
         socket.onSnooze = { /* 스누즈 UI는 후속 단계 */ }
+
+        // 인증과 무관하게: 놓친 회차 복구(E9) + 로컬 예약 재설치
+        scope.launch {
+            scheduler.rescheduleAll()
+            recovery.recoverOnce(appContext)
+        }
 
         if (session.isAuthenticated) {
             scope.launch { syncSafely() } // 시작 시 초기 동기화(F2/F7)
