@@ -49,18 +49,27 @@ public partial class App : Application
 
         ShutdownMode = ShutdownMode.OnExplicitShutdown; // 트레이 상주: 창 닫혀도 프로세스 유지
 
-        var builder = Host.CreateApplicationBuilder();
-        ConfigureServices(builder.Services);
-        _host = builder.Build();
-        await _host.StartAsync();
+        try
+        {
+            var builder = Host.CreateApplicationBuilder();
+            ConfigureServices(builder.Services);
+            _host = builder.Build();
+            await _host.StartAsync();
 
-        _host.Services.GetRequiredService<AlarmCoordinator>().Start();
+            _host.Services.GetRequiredService<AlarmCoordinator>().Start();
 
-        var main = _host.Services.GetRequiredService<MainWindow>();
-        _tray = new TrayController(_host.Services.GetRequiredService<AutostartManager>(), main);
+            var main = _host.Services.GetRequiredService<MainWindow>();
+            _tray = new TrayController(_host.Services.GetRequiredService<AutostartManager>(), main);
 
-        if (!e.Args.Contains("--minimized"))
-            main.Show();
+            if (!e.Args.Contains("--minimized"))
+                main.Show();
+        }
+        catch (Exception ex)
+        {
+            // 시작 단계 예외로 프로세스가 조용히 죽는 것을 막는다.
+            MessageBox.Show("시작에 실패했습니다: " + ex.Message, "SyncAlarm", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown();
+        }
     }
 
     private static void ConfigureServices(IServiceCollection s)
@@ -91,13 +100,20 @@ public partial class App : Application
 
     protected override async void OnExit(ExitEventArgs e)
     {
-        _tray?.Dispose();
-        if (_host is not null)
+        try
         {
-            await _host.StopAsync();
-            _host.Dispose();
+            _tray?.Dispose();
+            if (_host is not null)
+            {
+                await _host.StopAsync();
+                _host.Dispose();
+            }
+            _single?.Dispose();
         }
-        _single?.Dispose();
+        catch
+        {
+            // 종료 경로 예외는 무시
+        }
         base.OnExit(e);
     }
 }

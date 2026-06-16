@@ -22,7 +22,10 @@ public sealed class DpapiTokenStore : ITokenStore
     {
         var json = JsonSerializer.SerializeToUtf8Bytes(session, SyncJson.Options);
         var encrypted = ProtectedData.Protect(json, optionalEntropy: null, DataProtectionScope.CurrentUser);
-        File.WriteAllBytes(_path, encrypted);
+        // 원자적 교체: 쓰기 도중 크래시로 인한 session.bin 손상 방지
+        var tmp = _path + ".tmp";
+        File.WriteAllBytes(tmp, encrypted);
+        File.Move(tmp, _path, overwrite: true);
     }
 
     public StoredSession? Load()

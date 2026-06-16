@@ -1,6 +1,7 @@
 using System.Windows;
 using SyncAlarm.ApiClient.Auth;
 using SyncAlarm.ApiClient.Rest;
+using SyncAlarm.ApiClient.Sync;
 using SyncAlarm.ApiClient.Ws;
 using SyncAlarm.Core.Audio;
 using SyncAlarm.Core.Models;
@@ -12,7 +13,8 @@ namespace SyncAlarm.App.Services;
 
 /// <summary>
 /// 발령·해제 오케스트레이션. 스케줄 발령 → 창+소리, 미션 완료 → 기록+dismiss 전파,
-/// 타 기기 dismiss 수신 → 정지/스킵(F5), 자동종료(missed, F9.2), 재기동 시 놓친 회차 복구(E9).
+/// 타 기기 dismiss 수신 → 정지/스킵(F5), 자동종료(missed, F9.2), 재기동 시 놓친 회차 복구(E9),
+/// 시작/재연결 시 초기 동기화(F2/F7).
 /// </summary>
 public sealed class AlarmCoordinator
 {
@@ -22,6 +24,7 @@ public sealed class AlarmCoordinator
     private readonly IAlarmStore _store;
     private readonly SessionProvider _session;
     private readonly ISyncApi _api;
+    private readonly SyncEngine _sync;
     private readonly OccurrenceCalculator _calc;
     private readonly IClock _clock;
 
@@ -32,7 +35,7 @@ public sealed class AlarmCoordinator
 
     public AlarmCoordinator(
         IAlarmScheduler scheduler, IAlarmPlayer player, SyncSocket socket, IAlarmStore store,
-        SessionProvider session, ISyncApi api, OccurrenceCalculator calc, IClock clock)
+        SessionProvider session, ISyncApi api, SyncEngine sync, OccurrenceCalculator calc, IClock clock)
     {
         _scheduler = scheduler;
         _player = player;
@@ -40,6 +43,7 @@ public sealed class AlarmCoordinator
         _store = store;
         _session = session;
         _api = api;
+        _sync = sync;
         _calc = calc;
         _clock = clock;
     }
@@ -51,11 +55,36 @@ public sealed class AlarmCoordinator
         _scheduler.Fired += OnFired;
         _socket.DismissReceived += OnRemoteDismiss;
         _socket.AlarmUpdated += OnAlarmUpdated;
+        _socket.ConnectionChanged += OnConnectionChanged;
 
         RecoverMissedFiring();        // 크래시/재부팅 후 방금 놓친 회차 복구(E9)
         _scheduler.Start();
+
         if (_session.IsAuthenticated)
+        {
+            _ = SyncSafelyAsync();    // 시작 시 초기 동기화(F2/F7)
             _socket.Start();
+        }
+    }
+
+    /// <summary>재연결 시 끊겨 있던 동안의 알람 설정 변경을 다시 당겨온다(F2).</summary>
+    private void OnConnectionChanged(bool connected)
+    {
+        if (connected)
+            _ = SyncSafelyAsync();
+    }
+
+    private async Task SyncSafelyAsync()
+    {
+        try
+        {
+            await _sync.SyncAsync();
+            _scheduler.Reschedule();
+        }
+        catch
+        {
+            // best-effort: 오프라인이면 로컬 스케줄로 계속 동작
+        }
     }
 
     private void RecoverMissedFiring()
@@ -78,7 +107,6 @@ public sealed class AlarmCoordinator
 
     private void OnFired(object? sender, AlarmFiredEventArgs e)
     {
-        // 이미 해제된 회차(타 기기 해제 또는 복귀)면 발령 스킵 (F5.3)
         if (_store.IsDismissed(e.Alarm.Id, e.FiredAt))
         {
             _scheduler.Reschedule();
@@ -87,19 +115,19 @@ public sealed class AlarmCoordinator
 
         Application.Current.Dispatcher.Invoke(() =>
         {
-            if (_active is not null)
-                return; // 이미 발령 중이면 새 발령 무시(멀티 알람 큐잉은 후속)
+            // 발령 직전 재확인: 원격 dismiss와의 TOCTOU 레이스 축소(F5)
+            if (_active is not null || _store.IsDismissed(e.Alarm.Id, e.FiredAt))
+                return;
 
             _player.Play();
             var window = new RingingWindow(e.Alarm, e.FiredAt);
             _active = window;
             _activeAlarmId = e.Alarm.Id;
             _activeFiredAt = e.FiredAt;
-            window.Dismissed += async (_, _) => await OnLocalDismissAsync(e.Alarm.Id, e.FiredAt);
+            window.Dismissed += (_, _) => _ = OnLocalDismissAsync(e.Alarm.Id, e.FiredAt);
             window.Closed += (_, _) => { if (ReferenceEquals(_active, window)) ClearActive(); };
             window.Show();
 
-            // 자동 종료(F9.2): maxDuration 경과 시 미해제면 중단(missed)
             _autoStop?.Dispose();
             _autoStop = new System.Threading.Timer(
                 _ => AutoStop(e.Alarm.Id, e.FiredAt),
@@ -123,18 +151,26 @@ public sealed class AlarmCoordinator
 
     private async Task OnLocalDismissAsync(string alarmId, string firedAt)
     {
-        _store.MarkDismissed(alarmId, firedAt, MyDeviceId);
-        StopAndClose();
-        _scheduler.Reschedule();
-
+        // async void 이벤트 람다에서 호출되므로 전체를 보호한다(미처리 예외 = UI 스레드 크래시).
         try
         {
-            await _socket.SendDismissAsync(alarmId, firedAt);
+            _store.MarkDismissed(alarmId, firedAt, MyDeviceId);
+            StopAndClose();
+            _scheduler.Reschedule();
+
+            try
+            {
+                await _socket.SendDismissAsync(alarmId, firedAt);
+            }
+            catch
+            {
+                try { await _api.DismissAsync(alarmId, firedAt); }
+                catch { /* best-effort: 다음 동기화에 의존 */ }
+            }
         }
         catch
         {
-            try { await _api.DismissAsync(alarmId, firedAt); }
-            catch { /* best-effort */ }
+            // 핸들러 크래시 방지
         }
     }
 
@@ -157,7 +193,7 @@ public sealed class AlarmCoordinator
     private void OnAlarmUpdated(Alarm alarm)
     {
         _store.Upsert(alarm);
-        _scheduler.Reschedule();
+        Application.Current.Dispatcher.Invoke(() => _scheduler.Reschedule());
     }
 
     private void StopAndClose()
@@ -165,7 +201,11 @@ public sealed class AlarmCoordinator
         _autoStop?.Dispose();
         _autoStop = null;
         _player.Stop();
-        _active?.Close();
+        if (_active is not null)
+        {
+            _active.AllowClose(); // 닫기 차단(미션 우회 방지) 해제 후 닫는다
+            _active.Close();
+        }
         ClearActive();
     }
 

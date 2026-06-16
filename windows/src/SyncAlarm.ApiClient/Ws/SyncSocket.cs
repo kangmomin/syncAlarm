@@ -11,7 +11,7 @@ namespace SyncAlarm.ApiClient.Ws;
 /// 백엔드 WebSocket 클라이언트. 자동 재연결(지수 백오프)·주기 ping(30초)·재연결 시 resync를 수행하고,
 /// dismiss/snooze/alarm.updated 수신을 이벤트로 노출한다. 송신은 SemaphoreSlim으로 직렬화.
 /// </summary>
-public sealed class SyncSocket : IAsyncDisposable
+public sealed class SyncSocket : IAsyncDisposable, IDisposable
 {
     private readonly Uri _uri;
     private readonly IAuthTokenProvider _tokens;
@@ -110,24 +110,30 @@ public sealed class SyncSocket : IAsyncDisposable
 
     private void Dispatch(string json)
     {
-        WsEnvelope? env;
-        try { env = JsonSerializer.Deserialize<WsEnvelope>(json, SyncJson.Options); }
-        catch { return; }
-        if (env is null)
-            return;
-
-        switch (env.Type)
+        // 파싱·이벤트 핸들러 예외가 수신 루프(및 재연결)를 깨뜨리지 않게 전부 격리한다.
+        try
         {
-            case "dismiss":
-                if (WsMessageParser.AsDismiss(env) is { } d) DismissReceived?.Invoke(d);
-                break;
-            case "snooze":
-                if (WsMessageParser.AsSnooze(env) is { } s) SnoozeReceived?.Invoke(s);
-                break;
-            case "alarm.updated":
-                if (WsMessageParser.AsAlarmUpdated(env) is { } a) AlarmUpdated?.Invoke(a);
-                break;
-            // hello / pong / error 무시
+            var env = JsonSerializer.Deserialize<WsEnvelope>(json, SyncJson.Options);
+            if (env is null)
+                return;
+
+            switch (env.Type)
+            {
+                case "dismiss":
+                    if (WsMessageParser.AsDismiss(env) is { } d) DismissReceived?.Invoke(d);
+                    break;
+                case "snooze":
+                    if (WsMessageParser.AsSnooze(env) is { } s) SnoozeReceived?.Invoke(s);
+                    break;
+                case "alarm.updated":
+                    if (WsMessageParser.AsAlarmUpdated(env) is { } a) AlarmUpdated?.Invoke(a);
+                    break;
+                // hello / pong / error 무시
+            }
+        }
+        catch
+        {
+            // 개별 메시지 처리 실패는 무시(다음 메시지 계속 수신)
         }
     }
 
@@ -167,6 +173,15 @@ public sealed class SyncSocket : IAsyncDisposable
         {
             try { await _loop; } catch { /* ignore */ }
         }
+        _current?.Dispose();
+        _sendLock.Dispose();
+    }
+
+    // DI 컨테이너(Host)가 동기 Dispose 경로로 정리할 때를 위해 IDisposable도 구현한다.
+    // (IAsyncDisposable만 구현하면 ServiceProvider.Dispose()가 예외를 던진다.)
+    public void Dispose()
+    {
+        _cts?.Cancel();
         _current?.Dispose();
         _sendLock.Dispose();
     }

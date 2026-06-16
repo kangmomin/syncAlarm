@@ -53,16 +53,20 @@ public sealed class GoogleLoopbackAuth
         var query = ctx.Request.QueryString;
         var code = query["code"];
         var state = query["state"];
+        var error = query["error"]; // 사용자가 동의 거부 시 채워짐
 
-        const string html = "<html><body style='font-family:sans-serif'>로그인이 완료되었습니다. 앱으로 돌아가세요.</body></html>";
+        var ok = string.IsNullOrEmpty(error) && !string.IsNullOrEmpty(code) && state == expectedState;
+        var html = ok
+            ? "<html><body style='font-family:sans-serif'>로그인이 완료되었습니다. 앱으로 돌아가세요.</body></html>"
+            : "<html><body style='font-family:sans-serif'>로그인이 취소되었거나 실패했습니다. 앱으로 돌아가세요.</body></html>";
         var buf = Encoding.UTF8.GetBytes(html);
         ctx.Response.ContentType = "text/html; charset=utf-8";
         await ctx.Response.OutputStream.WriteAsync(buf, ct);
         ctx.Response.Close();
 
-        if (string.IsNullOrEmpty(code) || state != expectedState)
-            throw new InvalidOperationException("OAuth redirect missing code or state mismatch");
-        return code;
+        if (!ok)
+            throw new InvalidOperationException($"OAuth failed: {error ?? "missing code or state mismatch"}");
+        return code!;
     }
 
     private async Task<string> ExchangeCodeAsync(string code, string verifier, string redirect, CancellationToken ct)
