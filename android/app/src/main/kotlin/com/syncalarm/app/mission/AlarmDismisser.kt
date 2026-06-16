@@ -1,0 +1,27 @@
+package com.syncalarm.app.mission
+
+import com.syncalarm.app.alarm.AlarmScheduler
+import com.syncalarm.core.storage.AlarmStore
+import com.syncalarm.data.auth.SessionProvider
+import com.syncalarm.data.rest.SyncApiClient
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * 해제 오케스트레이션: 로컬 기록 → 다음 회차 재스케줄 → 서버 전파(REST). 8단계에서 WS 우선+REST 폴백으로 보강.
+ * 한 기기에서 모든 미션 완료 시 (alarmId,firedAt)로 양 기기 모두 해제(PRD F5.1).
+ */
+@Singleton
+class AlarmDismisser @Inject constructor(
+    private val store: AlarmStore,
+    private val scheduler: AlarmScheduler,
+    private val session: SessionProvider,
+    private val api: SyncApiClient,
+) {
+    suspend fun dismiss(alarmId: String, firedAt: String) {
+        store.markDismissed(alarmId, firedAt, session.session?.deviceId)
+        store.get(alarmId)?.let { scheduler.scheduleNext(it) }
+        // best-effort 서버 전파(멱등). 실패해도 다음 동기화/재연결에서 수렴.
+        runCatching { api.dismiss(alarmId, firedAt) }
+    }
+}
