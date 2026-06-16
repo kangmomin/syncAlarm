@@ -15,6 +15,7 @@ retrofitKotlinxConverter = "1.0.0"
 securityCrypto = "1.1.0-alpha06"
 credentials = "1.3.0"
 googleid = "1.1.1"
+room = "2.6.1"
 junit = "4.13.2"
 
 [libraries]
@@ -39,6 +40,9 @@ androidx-security-crypto = { group = "androidx.security", name = "security-crypt
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
 androidx-credentials-play-services = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
 googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
+androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
+androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
+androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
 hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.ref = "hilt" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
